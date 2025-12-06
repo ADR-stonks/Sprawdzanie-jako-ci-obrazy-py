@@ -1,0 +1,86 @@
+import requests
+from PIL import Image
+import numpy as np
+import matplotlib.pyplot as plt
+from io import BytesIO
+
+url = "https://upload.wikimedia.org/wikipedia/commons/3/3a/Cat03.jpg"
+
+print("Pobieram obraz")
+r = requests.get(url)
+
+if r.status_code != 200:
+    print("Nie udalo sie pobrac obrazu, status =", r.status_code)
+else:
+    print("Pobrano OK.")
+
+try:
+    img = Image.open(BytesIO(r.content))
+    img = img.convert("RGB")
+except:
+    print("Nie moge otworzyc obrazu.")
+    img = None
+
+if img is not None:
+    data = np.array(img)
+
+    R = data[:,:,0]
+    G = data[:,:,1]
+    B = data[:,:,2]
+
+    # histogram
+    def hist(ch):
+        h = []
+        for i in range(256):
+            h.append(np.sum(ch == i))
+        return np.array(h)
+
+    histR = hist(R)
+    histG = hist(G)
+    histB = hist(B)
+
+    L = (0.2126*R + 0.7152*G + 0.0722*B).astype(np.uint8)
+    histL = hist(L)
+
+    kontrast = np.std(L)
+    DR = int(np.max(L) - np.min(L))
+    P_dark = np.sum(histL[:6]) / L.size
+    P_bright = np.sum(histL[250:]) / L.size
+
+    p = histL / np.sum(histL)
+    p = p[p > 0]
+    entropia = -np.sum(p * np.log2(p))
+
+    print("Rozmiar:", data.shape)
+    print("Kontrast:", round(kontrast,2))
+    print("Dynamic range:", DR)
+    print("Ciemne pixele:", round(P_dark*100,2), "%")
+    print("Jasne pixele:", round(P_bright*100,2), "%")
+    print("Entropia:", round(entropia,2))
+
+    if DR < 50:
+        ocena = "slaba jakosc"
+    elif kontrast < 20:
+        ocena = "niski kontrast"
+    elif entropia < 3:
+        ocena = "niska entropia"
+    else:
+        ocena = "dobra jakosc"
+
+    print("Ocena:", ocena)
+
+    plt.figure(figsize=(10,6))
+    plt.subplot(2,2,1)
+    plt.title("R")
+    plt.plot(histR)
+    plt.subplot(2,2,2)
+    plt.title("G")
+    plt.plot(histG)
+    plt.subplot(2,2,3)
+    plt.title("B")
+    plt.plot(histB)
+    plt.subplot(2,2,4)
+    plt.title("L")
+    plt.plot(histL)
+    plt.tight_layout()
+    plt.show()
